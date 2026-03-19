@@ -2,7 +2,7 @@
 name: parallect
 description: >
   Deep research using Parallect.ai. Queries multiple AI research providers
-  (Perplexity, Gemini, OpenAI, Grok, Claude) in parallel, then synthesizes
+  (Perplexity, Gemini, OpenAI, Grok, Anthropic) in parallel, then synthesizes
   results into a unified report with cross-referenced citations and conflict
   resolution. Use when the user wants to research a topic, investigate a
   question, or needs comprehensive analysis with citations. Also triggers
@@ -23,6 +23,17 @@ extracted claims, conflict resolution, and follow-on suggestions.
 
 Research is **asynchronous** -- jobs take 30 seconds to 10+ minutes
 depending on mode and providers. You MUST poll for completion. Never block.
+
+## Connection
+
+Parallect is accessed via its hosted MCP server. The connection is
+pre-configured through your `openclaw.json` skill config.
+
+- **Endpoint:** `https://parallect.ai/api/mcp/mcp`
+- **Auth:** Bearer token using your `PARALLECT_API_KEY` (`par_live_*`)
+
+If tools are not available, verify the key is set in your skill env
+and the skill is enabled.
 
 ## Gotchas
 
@@ -81,6 +92,9 @@ Before submitting ANY research:
    | "thorough", "detailed" | M | ~$15 | 3-4 providers | ~5min |
    | "comprehensive", "deep" | L | ~$30 | 4-5 providers | ~8min |
    | "exhaustive", "everything" | XL | ~$60 | All providers | ~10min |
+
+   For per-tier details, provider strengths, and selection heuristics
+   see `references/budget-tiers.md`.
 
 4. Tell the user: "Your balance is $X.XX. A [tier] research will cost
    up to $Y. That will query [providers]. Want to proceed?"
@@ -225,16 +239,10 @@ You are spending the user's money at machine speed. Be responsible:
 
 ## Error Handling
 
-| Error | Action |
-|-------|--------|
-| `INSUFFICIENT_BALANCE` | Report balance vs. required amount. Link to https://parallect.ai/settings/billing |
-| `PAYMENT_FAILED` | "Your payment method was declined. Please update it at [billing link]." |
-| `JOB_NOT_FOUND` | Invalid job ID. Call `list_threads` to find recent jobs. |
-| `JOB_NOT_COMPLETE` | You called `get_results` too early. Continue polling `research_status`. |
-| `RATE_LIMITED` | Wait 60 seconds, then retry. Don't retry immediately. |
-| `INVALID_TOPIC` | The follow-up index was out of range. Check `suggestedFollowOns` array or use `customQuery`. |
-| 3+ identical polls | Possible zombie task. Inform user, suggest restarting with different providers. |
-| 15min timeout | Inform user. Offer to keep checking, try partial results, or restart with `fast` mode. |
+Common errors: `INSUFFICIENT_BALANCE`, `JOB_NOT_COMPLETE`, `RATE_LIMITED`,
+`PAYMENT_FAILED`, `JOB_NOT_FOUND`, `INVALID_TOPIC`. See
+`references/api-errors.md` for full error codes, response fields, and
+recovery steps.
 
 ## Tips for Quality Research Queries
 

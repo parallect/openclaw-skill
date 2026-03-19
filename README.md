@@ -1,6 +1,6 @@
 # Parallect Skill for OpenClaw
 
-An [OpenClaw](https://openclaw.ai) skill that connects your autonomous agent to [Parallect.ai](https://parallect.ai) — a multi-provider deep research platform that queries Perplexity, Gemini, OpenAI, Grok, and Claude in parallel, then synthesizes results into a unified report with cross-referenced citations and conflict resolution.
+An [OpenClaw](https://openclaw.ai) skill that connects your autonomous agent to [Parallect.ai](https://parallect.ai) — a multi-provider deep research platform that queries Perplexity, Gemini, OpenAI, Grok, and Anthropic in parallel, then synthesizes results into a unified report with cross-referenced citations and conflict resolution.
 
 ## What it does
 
@@ -30,8 +30,9 @@ clawhub install parallect
 **Option B: Manual**
 
 ```bash
-mkdir -p ~/.openclaw/skills/parallect
+mkdir -p ~/.openclaw/skills/parallect/references
 cp SKILL.md ~/.openclaw/skills/parallect/SKILL.md
+cp references/*.md ~/.openclaw/skills/parallect/references/
 ```
 
 ### 3. Configure your API key
@@ -117,6 +118,17 @@ This skill uses Parallect's hosted MCP server at `https://parallect.ai/api/mcp/m
 | `balance` | Check credit balance |
 | `usage` | View spend analytics |
 | `list_providers` | See available providers and tiers |
+
+## Skill Frontmatter
+
+The SKILL.md uses standard AgentSkills fields (`name`, `description`) plus OpenClaw-specific extensions:
+
+| Field | Purpose |
+|-------|---------|
+| `user-invocable: true` | Tells OpenClaw this skill can be triggered by natural language, not just explicit tool calls |
+| `metadata.openclaw.emoji` | Display icon in OpenClaw's skill list |
+| `metadata.openclaw.primaryEnv` | Identifies the primary environment variable for setup prompts |
+| `metadata.openclaw.requires.env` | OpenClaw validates these env vars are set before enabling the skill |
 
 ## Links
 

@@ -69,6 +69,6 @@ Each provider has different strengths:
 | Gemini | Google Search grounding, structured data |
 | OpenAI | Deep reasoning chains, nuanced analysis |
 | Grok | Real-time X/social data, web search |
-| Claude/Anthropic | Synthesis quality, careful reasoning |
+| Anthropic (Claude) | Synthesis quality, careful reasoning |
 
 Higher tiers include more providers, giving broader coverage.
