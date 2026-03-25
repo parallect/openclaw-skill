@@ -52,9 +52,10 @@ Read these first. They prevent the most common mistakes:
   balance and no payment method, the research call will fail. Check first.
 - **The `synthesis` field is markdown.** Present it as-is with citations.
   Don't strip the formatting.
-- **Thread context matters.** Follow-up research in the same thread gives
-  providers the full conversation history. Always use `threadId` for
-  related queries.
+- **`research` always creates a new thread.** Do NOT pass a `threadId`
+  to the `research` tool. For follow-up research in the same thread, use
+  the `follow_up` tool with the parent `jobId`. Completed research
+  reports are immutable and must not be overwritten.
 - **`fast` mode skips synthesis.** It returns a single provider's raw
   report with no cross-referencing or conflict resolution. Only use when
   the user explicitly prioritizes speed.
@@ -119,8 +120,10 @@ Call `research` with:
   Only use `"fast"` if the user explicitly wants speed over depth.
 - `providers`: Omit to let Parallect auto-select. Only specify if the
   user has a strong preference for specific providers.
-- `threadId`: Include if this is a follow-on to previous research in
-  the same conversation.
+
+The `research` tool always creates a new thread. Do NOT attempt to
+pass a `threadId`. For follow-up research on a completed report, use
+the `follow_up` tool with the parent `jobId` instead.
 
 Save the returned `jobId` and `threadId`.
 
@@ -277,3 +280,6 @@ referencing claims, resolving contradictions, deduplicating citations.
 - If they want to resume older research, call `list_threads` to find
   it, then `get_thread` for the full context.
 - Track cumulative spend across the session as a running total.
+- `research` creates a new thread every time. `follow_up` continues
+  an existing thread. Never confuse the two -- using the wrong tool
+  can overwrite a completed report.
