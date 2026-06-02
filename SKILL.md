@@ -21,8 +21,9 @@ It queries multiple frontier AI providers simultaneously and synthesizes
 their findings into a single report with cross-referenced citations,
 extracted claims, conflict resolution, and follow-on suggestions.
 
-Research is **asynchronous** -- jobs take 30 seconds to 10+ minutes
-depending on mode and providers. You MUST poll for completion. Never block.
+Research is **asynchronous** and can take **10-30+ minutes** (multiple
+providers run, then a multi-stage synthesis pipeline). You MUST poll for
+completion, and you MUST tell the user the expected time up front. Never block.
 
 ## Connection
 
@@ -45,7 +46,11 @@ Read these first. They prevent the most common mistakes:
 - **`get_results` on a running job is an error.** Don't call it until
   `research_status` returns `"completed"`. You will get `JOB_NOT_COMPLETE`.
 - **You are spending the user's money.** Never submit research without
-  discussing budget first. Even an XXS tier costs ~$1.
+  discussing budget first. Even the cheapest (Nano) tier costs real money.
+- **Never invent provider names, models, or prices.** The provider lineup and
+  pricing change constantly. Get them ONLY from `list_providers` and present
+  exactly what it returns. Reciting model names or dollar figures from memory
+  produces wrong, embarrassing output.
 - **Polling too fast triggers rate limits.** Use exponential backoff with
   jitter (see Step 3). Don't poll every 5 seconds.
 - **Balance check before research is mandatory.** If the user has no
@@ -56,9 +61,12 @@ Read these first. They prevent the most common mistakes:
   to the `research` tool. For follow-up research in the same thread, use
   the `follow_up` tool with the parent `jobId`. Completed research
   reports are immutable and must not be overwritten.
-- **`fast` mode skips synthesis.** It returns a single provider's raw
-  report with no cross-referencing or conflict resolution. Only use when
-  the user explicitly prioritizes speed.
+- **Default to `fast` mode -- it's parallel, not shallow.** `fast` runs all the
+  depth's providers at once AND synthesizes; it matches what the Parallect
+  dashboard uses for every tier. `methodical` runs providers one after another
+  with gap-analysis between each -- far slower (sums provider times instead of
+  overlapping them) and a legacy opt-in. Pass `mode: "fast"` unless the user
+  explicitly wants the slowest, most exhaustive sequential pass.
 
 ## Available Tools
 
@@ -76,35 +84,42 @@ Read these first. They prevent the most common mistakes:
 
 ## Workflow: Running Research
 
-### Step 1: Discuss budget and check balance
+### Step 1: Check balance, then agree a search depth
 
 Before submitting ANY research:
 
-1. Call `balance` to check the user's current credits and payment status.
-2. Call `list_providers` with the anticipated `budgetTier` to show what
-   providers and cost range that tier includes.
-3. Discuss budget with the user, framing it in natural language:
+1. Call `balance` for the user's current credits and payment status.
 
-   | User says... | Map to tier | Max cost | Providers | Duration |
-   |-------------|-------------|----------|-----------|----------|
-   | "quick check", "just a glance" | XXS | ~$1 | 1 provider | ~30s |
-   | "quick look", "brief" | XS | ~$2 | 1-2 providers | ~1min |
-   | "standard", "normal" | S | ~$5 | 2 providers | ~2min |
-   | "thorough", "detailed" | M | ~$15 | 3-4 providers | ~5min |
-   | "comprehensive", "deep" | L | ~$30 | 4-5 providers | ~8min |
-   | "exhaustive", "everything" | XL | ~$60 | All providers | ~10min |
+2. Offer the **search depth** exactly as the Parallect dashboard presents it --
+   five tiers, **Normal is the default**. You bill at actual usage; these are
+   the standard prices:
 
-   For per-tier details, provider strengths, and selection heuristics
-   see `references/budget-tiers.md`.
+   | Depth | Price | Time | For | API `budgetTier` |
+   |-------|-------|------|-----|------------------|
+   | Nano | $1.50 | 5-8 min | Quick fact-check, single-answer lookup | XXS |
+   | Lite | $2.50 | 8-15 min | Light research with multiple sources | XS |
+   | **Normal** (default) | $5.00 | 12-20 min | Verified daily-driver research across 5 providers | M |
+   | Deep | $15 | 12-30 min | Parallel research across 7 providers, cross-referenced | L |
+   | Max | $30 | 15-45 min | Every provider in parallel, deepest synthesis | XL |
 
-4. Tell the user: "Your balance is $X.XX. A [tier] research will cost
-   up to $Y. That will query [providers]. Want to proceed?"
+   When you call `research`, pass the **API `budgetTier`** from the last column
+   (e.g. user picks "Normal" -> `budgetTier: "M"`). Default to **Normal** unless
+   the user signals they want cheaper/faster or deeper.
+
+3. To name the specific provider models a depth will use, call `list_providers`
+   and report exactly what it returns. **Never name providers or models from
+   memory** -- they change. (`list_providers` also returns the per-tier cost
+   cap; the prices above are the typical billed amount.) See
+   `references/budget-tiers.md` for provider strengths and heuristics.
+
+4. Confirm with the user: "Your balance is $X.XX. A [depth] run is about
+   $[price], billed at actual usage. Want to proceed?"
 
 5. If balance is insufficient and no payment method is on file, direct
    them to https://parallect.ai/settings/billing before proceeding.
 
-6. If the user set a budget preference earlier in this session, reuse it
-   silently unless the topic warrants a different tier. Don't ask again.
+6. Reuse an earlier-stated depth preference silently unless the topic warrants
+   a different one.
 
 **Why this matters:** You are spending real money on the user's behalf.
 The agent must never auto-submit research without first establishing
@@ -116,8 +131,10 @@ causes bill shock and churn.
 Call `research` with:
 - `query`: A specific, well-formed research question (see Tips below)
 - `budgetTier`: The tier confirmed in Step 1
-- `mode`: `"methodical"` (default) for multi-provider synthesis.
-  Only use `"fast"` if the user explicitly wants speed over depth.
+- `mode`: **`"fast"` -- pass this by default.** It runs the depth's providers
+  in parallel and synthesizes, matching the dashboard. Only pass `"methodical"`
+  if the user explicitly wants the slowest, most exhaustive sequential
+  cross-check. (You must set this explicitly; the tool defaults to `methodical`.)
 - `providers`: Omit to let Parallect auto-select. Only specify if the
   user has a strong preference for specific providers.
 
@@ -127,8 +144,12 @@ the `follow_up` tool with the parent `jobId` instead.
 
 Save the returned `jobId` and `threadId`.
 
-Tell the user: "Research submitted to [N] providers. I'll check back
-on progress in about 30 seconds."
+**Set time expectations honestly before they wait** -- these are real and
+longer than people expect: Nano ~5-8 min, Lite ~8-15, Normal ~12-20, Deep
+~12-30, Max ~15-45 (parallel providers + synthesis). Tell the user, e.g.:
+"Submitted to [N] providers in parallel. A Deep run usually takes about 12-30
+minutes -- I'll check in periodically and let you know when it's done." Ignore
+the tool's `estimatedDuration` field; use these ranges.
 
 ### Step 3: Poll for completion (exponential backoff with jitter)
 
@@ -168,12 +189,12 @@ than every 30 seconds.
 **Shortcut:** If status is `"synthesizing"`, it's almost done. Next
 check in 30 seconds.
 
-**Timeout:** If the job hasn't completed after 15 minutes, inform the
-user: "This research is taking longer than expected. Want me to keep
-checking, or should we try a different approach?" Offer to:
+**Timeout:** Judge against the depth's range above -- most runs finish within
+it. Only treat it as stuck if it runs well past the high end (e.g. >40 min for
+Normal, >60 min for Max). Then inform the user and offer to:
 - Keep polling (set 2-minute intervals)
 - Check `get_results` in case partial results are available
-- Start a new query with fewer providers or `fast` mode
+- Start a new query at a lighter depth
 
 **Silent stall detection:** If 3 consecutive polls return the exact
 same progress (same providers complete, same status), the job may be
@@ -263,14 +284,14 @@ A well-formed query saves money and produces better results:
 
 ## Mode Selection
 
-| Mode | When to use | Duration | Output |
-|------|------------|----------|--------|
-| `methodical` | Accuracy and breadth matter (default) | 2-10 min | Multi-provider synthesis with claims and citations |
-| `fast` | User says "quick" / "fast" / time-sensitive | 10-30s | Single provider raw report, no synthesis |
+| Mode | What it does | Use when |
+|------|-------------|----------|
+| `fast` (default) | Runs the depth's providers **in parallel**, then the full synthesis pipeline. Matches the dashboard. | Always, unless the user asks otherwise |
+| `methodical` | Runs providers **sequentially** with gap-analysis between each. Much slower (sums provider times). | Only when the user explicitly wants the deepest, most exhaustive cross-referenced pass and accepts the wait |
 
-Use `methodical` unless the user explicitly asks for speed. The
-synthesis step is where Parallect adds the most value -- cross-
-referencing claims, resolving contradictions, deduplicating citations.
+Both modes produce a full multi-provider synthesis with claims and citations.
+The difference is parallel (fast) vs sequential-with-gap-analysis (methodical).
+**Default to `fast`** -- same depth of result, without serializing the providers.
 
 ## Session Memory
 
